@@ -1,11 +1,13 @@
 import AppKit
 import ApplicationServices
+import ServiceManagement
 
-final class App: NSObject, NSApplicationDelegate {
+final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let speeds = [("Медленно", 500.0), ("Средне", 900.0), ("Быстро", 1500.0)]
     let edges = [("Узкая (4 мм)", 4.0), ("Средняя (7 мм)", 7.0), ("Широкая (11 мм)", 11.0)]
     let defaults = UserDefaults.standard
     var item: NSStatusItem!
+    weak var loginItem: NSMenuItem?
     var trackers: [UnsafeMutableRawPointer: Tracker] = [:]
 
     var glideDevice: UnsafeMutableRawPointer?
@@ -103,9 +105,19 @@ final class App: NSObject, NSApplicationDelegate {
         submenu(m, "Скорость", speeds, "speed", #selector(setSpeed))
         submenu(m, "Полоса у края", edges, "edge", #selector(setEdge))
         m.addItem(.separator())
+        loginItem = add(m, "Запускать при входе", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         add(m, "Переподключить тачпад", #selector(connect))
         add(m, "Выйти", #selector(quit))
+        m.delegate = self
         item.menu = m
+    }
+    /// Автозапуск можно выключить и в системных настройках, поэтому сверяемся при каждом открытии.
+    func menuWillOpen(_ menu: NSMenu) {
+        loginItem?.state = switch SMAppService.mainApp.status {
+        case .enabled: .on
+        case .requiresApproval: .mixed
+        default: .off
+        }
     }
     @discardableResult
     func add(_ m: NSMenu, _ title: String, _ action: Selector, on: Bool = false) -> NSMenuItem {
@@ -126,6 +138,24 @@ final class App: NSObject, NSApplicationDelegate {
     @objc func toggle() { defaults.set(!defaults.bool(forKey: "enabled"), forKey: "enabled"); stop(); rebuildMenu() }
     @objc func setSpeed(_ i: NSMenuItem) { defaults.set(i.representedObject, forKey: "speed"); rebuildMenu() }
     @objc func setEdge(_ i: NSMenuItem) { defaults.set(i.representedObject, forKey: "edge"); applyEdge(); rebuildMenu() }
+    @objc func toggleLogin() {
+        let service = SMAppService.mainApp
+        do {
+            switch service.status {
+            case .enabled: try service.unregister()
+            case .requiresApproval: break
+            default: try service.register()
+            }
+        } catch {
+            NSApp.activate(ignoringOtherApps: true)
+            let a = NSAlert()
+            a.messageText = "Не удалось изменить автозапуск"
+            a.informativeText = error.localizedDescription
+            a.runModal()
+        }
+        // Пользователь запретил автозапуск в настройках: включить его можно только там.
+        if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+    }
     @objc func quit() { NSApp.terminate(nil) }
 }
 

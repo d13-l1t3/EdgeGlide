@@ -2,6 +2,7 @@
 set -e
 cd "$(dirname "$0")"
 A=EdgeGlide.app/Contents
+rm -rf EdgeGlide.app   # новый файл, чтобы не портить запущенную копию
 mkdir -p $A/MacOS
 cat > $A/Info.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -12,6 +13,7 @@ cat > $A/Info.plist <<'P'
 <key>CFBundleExecutable</key><string>EdgeGlide</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 P
